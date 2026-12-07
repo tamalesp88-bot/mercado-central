@@ -912,7 +912,7 @@ const actions = {
       foot: `<button class="btn btn-secondary" data-action="closeModal">Cancelar</button><button class="btn btn-primary" id="mSave">${icon("check")} Guardar cambios</button>`
     });
     $("#mSave").onclick = e => submitForm(e.currentTarget, async (v, form) => {
-      await api(`/api/cuentas/${u.id}`, { method: "PUT", body: { ...v, activo: form.activo.checked } });
+      await api(`/api/cuentas/${u.id}`, { method: "PUT", body: { ...v, activo: form.querySelector("[name=activo]").checked } });
       modal.close(); toast("Cuenta actualizada"); refresh();
     });
   },
@@ -967,7 +967,7 @@ const actions = {
         precio_compra: num(v.precio_compra), precio_venta: num(v.precio_venta), precio_web: num(v.precio_web, num(v.precio_venta)),
         stock_actual: num(v.stock_actual), stock_minimo: num(v.stock_minimo), stock_maximo: num(v.stock_maximo, num(v.stock_minimo) * 5),
         fecha_caducidad: v.fecha_caducidad,
-        requiere_refrigeracion: form.requiere_refrigeracion.checked, disponible_web: form.disponible_web.checked
+        requiere_refrigeracion: form.querySelector("[name=requiere_refrigeracion]").checked, disponible_web: form.querySelector("[name=disponible_web]").checked
       };
       if (p) await api(`/api/productos/${p.id}`, { method: "PUT", body });
       else await api("/api/productos", { method: "POST", body });

@@ -24,9 +24,10 @@ app.use((req, res, next) => {
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   next();
 });
+// "no-cache" = el navegador guarda los archivos pero pregunta si cambiaron (ETag → 304).
+// Así cada despliegue llega al instante sin perder la caché.
 app.use(express.static(PUBLIC, {
-  maxAge: process.env.NODE_ENV === "production" ? "7d" : 0,
-  setHeaders: (res, file) => { if (file.endsWith(".html")) res.setHeader("Cache-Control", "no-cache"); }
+  setHeaders: res => res.setHeader("Cache-Control", "no-cache")
 }));
 
 // ── Utilidades ─────────────────────────────────────────────
