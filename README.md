@@ -10,6 +10,12 @@ Servidor Express (server.js · src/)
 MySQL / MariaDB  (base: mercado_central)
 ```
 
+## Documentación
+
+- [Manual de instalación](docs/MANUAL_INSTALACION.md)
+- [Manual de usuario](docs/MANUAL_USUARIO.md)
+- [Pruebas de rendimiento](docs/PRUEBAS_RENDIMIENTO.md) (`npm run perf`)
+
 ## Cuentas de prueba
 
 | Usuario | Contraseña | Rol |

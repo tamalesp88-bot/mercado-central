@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "seed": "node scripts/seed.js"
+    "seed": "node scripts/seed.js",
+    "perf": "node scripts/perf.js"
   },
   "dependencies": {
     "compression": "^1.7.5",
@@ -19,6 +20,7 @@
     "mysql2": "^3.11.5"
   },
   "devDependencies": {
+    "autocannon": "^7.15.0",
     "nodemon": "^3.1.9"
   }
 }
