@@ -14,10 +14,14 @@ MySQL / MariaDB  (base: mercado_central)
 
 | Usuario | Contraseña | Rol |
 |---|---|---|
-| Rafael Kalid Matus Valladares | KMV07 | Administrador |
-| Renata Yonatzin Molina Medina | NataBirria11 | Administradora |
+| Rafael Kalid Matus Valladares | KMV07 | Superadmin |
+| Renata Yonatzin Molina Medina | NataBirria11 | Superadmin |
 | empleado | emp123 | Empleado |
 | Alma Delia prof | MongoDB | Cliente |
+
+**Rangos:** superadmin › admin › empleado › cliente. El superadmin tiene todo lo del admin más la sección **Cuentas**: crear cuentas, editar datos, cambiar el rango (admin, empleado o cliente), suspender, restablecer contraseñas y eliminar. No puede modificarse a sí mismo ni a otro superadmin. Cualquier persona puede registrarse como cliente desde «Crear cuenta», y todos pueden cambiar su contraseña desde el menú.
+
+Los cambios de base de datos viven en `db/migrations/` y se aplican solos al arrancar el servidor.
 
 Las contraseñas ya no viven en el JavaScript del navegador: están en la tabla `usuarios_sistema` y el servidor las convierte a hash (scrypt) en el primer inicio de sesión.
 

@@ -49,8 +49,29 @@
             </div>
           </div>
           <button class="btn btn-primary btn-lg btn-block" id="loginBtn" type="submit">Iniciar sesión</button>
+          <p class="switch-auth">¿Eres cliente y no tienes cuenta? <button type="button" class="link-btn" id="toRegister">Crear cuenta</button></p>
         </div>
-        <div class="login-foot">Mercado Central © <span id="year"></span> · Acceso restringido al personal autorizado</div>
+        <div class="login-foot">Mercado Central © <span id="year"></span> · Acceso para personal y clientes registrados</div>
+      </form>
+
+      <form class="login-card hidden" id="registerForm" autocomplete="on" novalidate>
+        <div class="hero-brand" style="color:var(--text);margin-bottom:28px"><div class="logo" data-icon="cart"></div> Mercado Central</div>
+        <h2>Crea tu cuenta</h2>
+        <p>Compra en línea y acumula puntos de lealtad</p>
+        <div class="login-error" id="registerError" role="alert"></div>
+        <div class="form">
+          <div class="form-grid">
+            <div class="field"><label for="rNombre">Nombre *</label><input class="input" id="rNombre" name="nombre" autocomplete="given-name" required /></div>
+            <div class="field"><label for="rApellido">Apellido *</label><input class="input" id="rApellido" name="apellido" autocomplete="family-name" required /></div>
+            <div class="field span-2"><label for="rEmail">Correo *</label><input class="input" type="email" id="rEmail" name="email" autocomplete="email" required /></div>
+            <div class="field span-2"><label for="rTel">Teléfono</label><input class="input" type="tel" id="rTel" name="telefono" autocomplete="tel" /></div>
+            <div class="field span-2"><label for="rUser">Usuario *</label><input class="input" id="rUser" name="usuario" autocomplete="username" placeholder="Con este nombre iniciarás sesión" required /></div>
+            <div class="field"><label for="rPass">Contraseña *</label><input class="input" type="password" id="rPass" name="password" autocomplete="new-password" placeholder="Mín. 8 caracteres" required /></div>
+            <div class="field"><label for="rPass2">Repítela *</label><input class="input" type="password" id="rPass2" name="password2" autocomplete="new-password" required /></div>
+          </div>
+          <button class="btn btn-primary btn-lg btn-block" id="registerBtn" type="submit">Crear cuenta</button>
+          <p class="switch-auth">¿Ya tienes cuenta? <button type="button" class="link-btn" id="toLogin">Inicia sesión</button></p>
+        </div>
       </form>
     </section>
   </div>
@@ -67,6 +88,7 @@
         <div class="db-pill"><span class="dot" id="dbDot"></span><span id="dbText">Comprobando base de datos…</span></div>
         <div class="egg-counter" id="eggCounter">🥚</div>
         <div class="user-chip"><div class="avatar" id="userAvatar">—</div><div><b id="userName">—</b><span id="userRole">—</span></div></div>
+        <button class="btn btn-ghost btn-block" id="passwordBtn"><span data-icon="lock"></span> Cambiar contraseña</button>
         <button class="btn btn-ghost btn-block" id="logoutBtn"><span data-icon="logout"></span> Cerrar sesión</button>
       </div>
     </aside>

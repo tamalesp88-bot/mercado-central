@@ -46,18 +46,46 @@ function readToken(token) {
   } catch { return null; }
 }
 
-/** Middleware: exige sesión y (opcionalmente) uno de los roles indicados. */
+/**
+ * Middleware: exige sesión y (opcionalmente) uno de los roles indicados.
+ * El rol y el estado se leen de la BD en cada petición, así que un cambio de
+ * rango, una suspensión o un borrado aplican al instante.
+ * "superadmin" hereda todos los permisos de "admin".
+ */
 function requireAuth(...roles) {
+  const { query } = require("./db");
+  return async (req, res, next) => {
+    try {
+      const raw = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+      const tok = readToken(raw);
+      if (!tok) return res.status(401).json({ success: false, error: "Sesión no válida o expirada" });
+      const [u] = await query(
+        "SELECT id, usuario, rol, nombre_display, cargo, cliente_id, activo FROM usuarios_sistema WHERE id = ?", [tok.id]);
+      if (!u || u.activo === false) return res.status(401).json({ success: false, error: "Tu cuenta no está activa" });
+      const allowed = !roles.length || roles.includes(u.rol) || (u.rol === "superadmin" && roles.includes("admin"));
+      if (!allowed) return res.status(403).json({ success: false, error: "No tienes permiso para esta acción" });
+      req.user = u;
+      next();
+    } catch (e) { next(e); }
+  };
+}
+
+/** Limitador simple en memoria: máx. `max` peticiones por IP cada `windowMs`. */
+function rateLimit(max, windowMs) {
+  const hits = new Map();
   return (req, res, next) => {
-    const raw = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-    const user = readToken(raw);
-    if (!user) return res.status(401).json({ success: false, error: "Sesión no válida o expirada" });
-    if (roles.length && !roles.includes(user.rol)) {
-      return res.status(403).json({ success: false, error: "No tienes permiso para esta acción" });
+    const now = Date.now(), key = req.ip;
+    const h = hits.get(key);
+    if (!h || h.reset < now) hits.set(key, { n: 1, reset: now + windowMs });
+    else if (++h.n > max) {
+      return res.status(429).json({ success: false, error: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo." });
     }
-    req.user = user;
+    if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
     next();
   };
 }
 
-module.exports = { hashPassword, isHashed, verifyPassword, createToken, requireAuth };
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+const randomPassword = (len = 12) => Array.from(crypto.randomBytes(len), b => ALPHABET[b % ALPHABET.length]).join("");
+
+module.exports = { hashPassword, isHashed, verifyPassword, createToken, requireAuth, rateLimit, randomPassword };

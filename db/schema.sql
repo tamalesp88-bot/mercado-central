@@ -5,7 +5,7 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
-DROP TABLE IF EXISTS usuarios_sistema, entregas, ventas, productos, proveedores, clientes, personal, configuracion_web;
+DROP TABLE IF EXISTS schema_migrations, usuarios_sistema, entregas, ventas, productos, proveedores, clientes, personal, configuracion_web;
 
 CREATE TABLE personal (
   id                INT AUTO_INCREMENT PRIMARY KEY,

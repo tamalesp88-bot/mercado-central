@@ -216,7 +216,7 @@ pages.dashboard = {
     el.innerHTML = `
       <div class="page-head"><div><h1>Hola, ${esc(state.user.nombre_display.split(" ")[0])} 👋</h1><p>Estado en tiempo real del inventario, ventas y logística</p></div>
         <div class="page-actions"><button class="btn btn-secondary" data-action="refresh">${icon("refresh")} Actualizar</button>
-        ${state.user.rol === "admin" ? `<button class="btn btn-primary" data-action="nuevoProducto">${icon("plus")} Nuevo producto</button>` : ""}</div></div>
+        ${isAdmin() ? `<button class="btn btn-primary" data-action="nuevoProducto">${icon("plus")} Nuevo producto</button>` : ""}</div></div>
       <div class="kpis" id="dashKpis">${skeleton("sk-kpi", 8)}</div>
       <div class="grid-2">
         <div class="card"><div class="card-head"><h3>${icon("alert")} Caducidad</h3><span class="chip chip-danger plain" id="cntCad">0</span></div><div class="card-body" id="dashCad">${skeleton("sk-row", 3)}</div></div>
@@ -611,8 +611,100 @@ pages.cuenta = {
   }
 };
 
+/* ── SUPERADMIN · Cuentas ── */
+pages.cuentas = {
+  title: "Cuentas", icon: "shield",
+  filtro: { rol: "", q: "" },
+  async render(el) {
+    const f = this.filtro;
+    el.innerHTML = `
+      <div class="page-head"><div><h1>Cuentas de acceso</h1><p>Crea, edita, suspende o elimina cuentas y asigna su rango</p></div>
+        <div class="page-actions"><button class="btn btn-primary" data-action="nuevaCuenta">${icon("plus")} Nueva cuenta</button></div></div>
+      <div class="kpis" id="ctaKpi">${skeleton("sk-kpi", 5)}</div>
+      <div class="toolbar">
+        <div class="input-icon">${icon("search")}<input class="input" id="ctaQ" placeholder="Buscar por nombre, usuario o correo…" value="${esc(f.q)}"/></div>
+        <div class="segmented" id="ctaRol">${[["", "Todas"], ["superadmin", "Superadmin"], ["admin", "Admins"], ["empleado", "Empleados"], ["cliente", "Clientes"], ["suspendida", "Suspendidas"]]
+          .map(([v, l]) => `<button data-v="${v}" class="${f.rol === v ? "active" : ""}">${l}</button>`).join("")}</div>
+      </div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Cuenta</th><th>Rango</th><th>Correo</th><th>Estado</th><th>Creada</th><th></th></tr></thead>
+        <tbody id="ctaBody"><tr><td colspan="6">${skeleton("sk-row", 4)}</td></tr></tbody></table></div>`;
+    const list = await api("/api/cuentas");
+    const count = r => list.filter(u => u.rol === r).length;
+    $("#ctaKpi").innerHTML = kpiCards([
+      { label: "Cuentas", value: list.length, icon: "users", tone: "hero" },
+      { label: "Admins", value: count("admin") + count("superadmin"), meta: `${count("superadmin")} superadmin`, icon: "shield", tone: "violet" },
+      { label: "Empleados", value: count("empleado"), icon: "idcard", tone: "info" },
+      { label: "Clientes", value: count("cliente"), icon: "bag" },
+      { label: "Suspendidas", value: list.filter(u => !u.activo).length, icon: "lock", tone: "danger" }
+    ]);
+    const draw = () => {
+      const q = f.q.toLowerCase();
+      const rows = list.filter(u =>
+        (!f.rol || (f.rol === "suspendida" ? !u.activo : u.rol === f.rol)) &&
+        (!q || [u.nombre_display, u.usuario, u.email, u.cargo].some(v => String(v || "").toLowerCase().includes(q))));
+      $("#ctaBody").innerHTML = rows.length ? rows.map(u => {
+        const r = ROL_INFO[u.rol] || ROL_INFO.cliente;
+        const yo = u.id === state.user.id, protegida = yo || u.rol === "superadmin";
+        return `<tr style="${u.activo ? "" : "opacity:.6"}">
+          <td><div class="prod-cell"><div class="avatar" style="${u.rol === "superadmin" ? "background:linear-gradient(135deg,#fec84b,#f79009)" : ""}">${fmt.initials(u.nombre_display)}</div>
+            <div><div class="cell-main">${esc(u.nombre_display)} ${yo ? `<span class="chip chip-ok plain">Tú</span>` : ""}</div><div class="cell-sub">@${esc(u.usuario)}${u.cargo ? ` · ${esc(u.cargo)}` : ""}${u.numero_cliente ? ` · <span class="mono">${esc(u.numero_cliente)}</span>` : ""}</div></div></div></td>
+          <td><span class="chip ${r.chip} plain">${r.icon} ${r.label}</span></td>
+          <td>${esc(u.email || "—")}</td>
+          <td><span class="chip ${u.activo ? "chip-ok" : "chip-danger"}">${u.activo ? "Activa" : "Suspendida"}</span></td>
+          <td>${fmt.date(u.creado_en)}</td>
+          <td><div class="row-actions">${protegida ? `<span class="subtle" title="${yo ? "Usa «Cambiar contraseña» para tu cuenta" : "Los superadmin no se pueden modificar"}">${icon("lock")}</span>` : `
+            <button class="btn btn-ghost btn-icon btn-sm" title="Editar" data-action="editarCuenta" data-id="${u.id}">${icon("edit")}</button>
+            <button class="btn btn-ghost btn-icon btn-sm" title="Restablecer contraseña" data-action="resetCuenta" data-id="${u.id}" data-nombre="${esc(u.nombre_display)}">${icon("refresh")}</button>
+            <button class="btn btn-ghost btn-icon btn-sm" title="${u.activo ? "Suspender" : "Reactivar"}" data-action="toggleCuenta" data-id="${u.id}" data-activo="${u.activo ? 1 : 0}" data-nombre="${esc(u.nombre_display)}">${icon(u.activo ? "lock" : "check")}</button>
+            <button class="btn btn-ghost btn-icon btn-sm" title="Eliminar" data-action="eliminarCuenta" data-id="${u.id}" data-nombre="${esc(u.nombre_display)}">${icon("trash")}</button>`}</div></td></tr>`;
+      }).join("") : `<tr><td colspan="6">${empty("users", "Sin cuentas en esta vista")}</td></tr>`;
+    };
+    this.list = list;
+    draw();
+    $("#ctaQ").addEventListener("input", debounce(e => { f.q = e.target.value.trim(); draw(); }, 120));
+    $("#ctaRol").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      f.rol = b.dataset.v; $$("#ctaRol button").forEach(x => x.classList.toggle("active", x === b)); draw();
+    });
+  }
+};
+
+function cuentaForm(u = {}) {
+  const roles = [["admin", "🛡️ Admin — gestiona todo el mercado"], ["empleado", "🧑‍🍳 Empleado — inventario, alertas y entregas"], ["cliente", "🛍️ Cliente — tienda en línea"]];
+  return `<form class="form" id="mForm" novalidate><div class="form-error" id="mErr"></div><div class="form-grid">
+    ${field("Nombre visible", "nombre_display", { value: u.nombre_display, required: true, span: true })}
+    ${field("Usuario (para iniciar sesión)", "usuario", { value: u.usuario, required: true })}
+    ${field("Correo", "email", { type: "email", value: u.email })}
+    <div class="field"><label for="f-rol">Rango</label><select class="select" id="f-rol" name="rol">${roles.map(([v, l]) => `<option value="${v}" ${u.rol === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    ${field("Cargo", "cargo", { value: u.cargo, placeholder: "Ej. Cajero, Gerente…" })}
+    ${u.id ? `<label class="check span-2"><input type="checkbox" name="activo" ${u.activo ? "checked" : ""}/> Cuenta activa (desmarca para suspenderla)</label>`
+      : field("Contraseña (vacío = generar una segura)", "password", { type: "text", span: true, placeholder: "Mínimo 8 caracteres" })}
+  </div></form>`;
+}
+
+function mostrarPassword(titulo, nombre, password) {
+  modal.open({
+    title: titulo, sub: esc(nombre),
+    body: `<p class="muted">Comparte esta contraseña con la persona. <b>No se volverá a mostrar.</b></p>
+      <div class="card card-pad" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <code style="font-size:1.25rem;font-weight:700;letter-spacing:.06em" id="pwShown">${esc(password)}</code>
+        <button class="btn btn-secondary btn-sm" id="pwCopy">${icon("check")} Copiar</button></div>`,
+    foot: `<button class="btn btn-primary" data-action="closeModal">Listo</button>`
+  });
+  $("#pwCopy").onclick = () => navigator.clipboard?.writeText(password).then(() => toast("Contraseña copiada"));
+}
+
 /* ═════════════════════════ ROLES ═════════════════════════ */
+const ADMIN_PAGES = ["dashboard", "productos", "proveedores", "clientes", "personal", "ventas", "entregas", "web"];
+const isAdmin = () => ["admin", "superadmin"].includes(state.user?.rol);
+const ROL_INFO = {
+  superadmin: { label: "Superadmin", chip: "chip-warn", icon: "👑" },
+  admin:      { label: "Admin", chip: "chip-info", icon: "🛡️" },
+  empleado:   { label: "Empleado", chip: "chip-ok", icon: "🧑‍🍳" },
+  cliente:    { label: "Cliente", chip: "chip-gray", icon: "🛍️" }
+};
 const ROLES = {
+  superadmin: { label: "Panel de superadmin", pages: [...ADMIN_PAGES, "cuentas"], search: true, alerts: true },
   admin:    { label: "Panel administrativo", pages: ["dashboard", "productos", "proveedores", "clientes", "personal", "ventas", "entregas", "web"], search: true, alerts: true },
   empleado: { label: "Panel de empleado", pages: ["inventario", "alertas", "entregas"], alerts: true },
   cliente:  { label: "Tienda en línea", pages: ["tienda", "carrito", "pedidos", "cuenta"], cart: true }
@@ -674,6 +766,11 @@ async function checkDb() {
 
 /* ═════════════════════════ SESIÓN ═════════════════════════ */
 async function startSession() {
+  try {
+    state.user = await api("/api/sesion");
+    sessionStorage.setItem("mc-user", JSON.stringify(state.user));
+  } catch { if (!state.user) return; }
+  if (!state.user || !ROLES[state.user.rol]) return logout();
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
   buildShell();
@@ -710,17 +807,50 @@ function setupLogin() {
     setBusy(btn, true, "Verificando…");
     try {
       const data = await api("/api/login", { method: "POST", body: { usuario: $("#loginUser").value.trim(), password: pass.value } });
-      state.token = data.token; state.user = data.usuario;
-      sessionStorage.setItem("mc-token", data.token);
-      sessionStorage.setItem("mc-user", JSON.stringify(data.usuario));
-      await startSession();
-      toast(`Bienvenido/a, ${data.usuario.nombre_display}`);
+      await enterWith(data, `Bienvenido/a, ${data.usuario.nombre_display}`);
     } catch (ex) {
-      err.innerHTML = `${icon("alert")}<span>${esc(ex.message)}</span>`;
-      void err.offsetWidth; err.classList.add("show");
+      showError(err, ex.message);
       pass.value = ""; pass.focus();
     } finally { setBusy(btn, false); }
   });
+
+  // Registro de clientes
+  const reg = $("#registerForm"), regErr = $("#registerError"), regBtn = $("#registerBtn");
+  const showView = which => {
+    form.classList.toggle("hidden", which !== "login");
+    reg.classList.toggle("hidden", which !== "register");
+    (which === "login" ? $("#loginUser") : $("#rNombre")).focus();
+  };
+  $("#toRegister").addEventListener("click", () => showView("register"));
+  $("#toLogin").addEventListener("click", () => showView("login"));
+  reg.addEventListener("submit", async e => {
+    e.preventDefault();
+    regErr.classList.remove("show");
+    const v = Object.fromEntries(new FormData(reg).entries());
+    if (Object.entries(v).some(([k, x]) => k !== "telefono" && !String(x).trim())) return showError(regErr, "Completa todos los campos obligatorios.");
+    if (v.password.length < 8) return showError(regErr, "La contraseña debe tener al menos 8 caracteres.");
+    if (v.password !== v.password2) return showError(regErr, "Las contraseñas no coinciden.");
+    setBusy(regBtn, true, "Creando cuenta…");
+    try {
+      const data = await api("/api/registro", { method: "POST", body: v });
+      reg.reset(); showView("login");
+      await enterWith(data, `¡Cuenta creada! Bienvenido/a, ${data.usuario.nombre_display} 🎉`);
+    } catch (ex) { showError(regErr, ex.message); }
+    finally { setBusy(regBtn, false); }
+  });
+}
+
+function showError(el, msg) {
+  el.innerHTML = `${icon("alert")}<span>${esc(msg)}</span>`;
+  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+}
+
+async function enterWith(data, msg) {
+  state.token = data.token; state.user = data.usuario;
+  sessionStorage.setItem("mc-token", data.token);
+  sessionStorage.setItem("mc-user", JSON.stringify(data.usuario));
+  await startSession();
+  toast(msg);
 }
 
 /* ═════════════════════════ ACCIONES ═════════════════════════ */
@@ -761,6 +891,65 @@ const num = (v, d = 0) => (v === "" || v === undefined || isNaN(Number(v)) ? d :
 const actions = {
   closeModal: () => modal.close(),
   refresh,
+
+  /* Cuentas (superadmin) */
+  nuevaCuenta() {
+    modal.open({
+      title: "Nueva cuenta", sub: "La persona podrá iniciar sesión de inmediato", wide: true, body: cuentaForm({ rol: "empleado" }),
+      foot: `<button class="btn btn-secondary" data-action="closeModal">Cancelar</button><button class="btn btn-primary" id="mSave">${icon("check")} Crear cuenta</button>`
+    });
+    $("#mSave").onclick = e => submitForm(e.currentTarget, async v => {
+      const r = await api("/api/cuentas", { method: "POST", body: v });
+      toast("Cuenta creada");
+      if (r.password) mostrarPassword("Cuenta creada", v.nombre_display, r.password); else modal.close();
+      refresh();
+    });
+  },
+  editarCuenta(d) {
+    const u = pages.cuentas.list?.find(x => x.id === Number(d.id)); if (!u) return;
+    modal.open({
+      title: "Editar cuenta", sub: `@${esc(u.usuario)}`, wide: true, body: cuentaForm(u),
+      foot: `<button class="btn btn-secondary" data-action="closeModal">Cancelar</button><button class="btn btn-primary" id="mSave">${icon("check")} Guardar cambios</button>`
+    });
+    $("#mSave").onclick = e => submitForm(e.currentTarget, async (v, form) => {
+      await api(`/api/cuentas/${u.id}`, { method: "PUT", body: { ...v, activo: form.activo.checked } });
+      modal.close(); toast("Cuenta actualizada"); refresh();
+    });
+  },
+  async resetCuenta(d) {
+    if (!await confirmDialog("Restablecer contraseña", `Se generará una contraseña nueva para <b>${esc(d.nombre)}</b> y la actual dejará de funcionar.`, "Restablecer")) return;
+    try { const r = await api(`/api/cuentas/${d.id}/reset-password`, { method: "POST" }); mostrarPassword("Contraseña restablecida", d.nombre, r.password); }
+    catch (e) { toastErr(e); }
+  },
+  async toggleCuenta(d) {
+    const activar = d.activo !== "1";
+    if (!activar && !await confirmDialog("Suspender cuenta", `<b>${esc(d.nombre)}</b> no podrá iniciar sesión y su sesión actual se cerrará.`, "Suspender")) return;
+    try { await api(`/api/cuentas/${d.id}`, { method: "PUT", body: { activo: activar } }); toast(activar ? "Cuenta reactivada" : "Cuenta suspendida"); refresh(); }
+    catch (e) { toastErr(e); }
+  },
+  async eliminarCuenta(d) {
+    if (!await confirmDialog("Eliminar cuenta", `¿Eliminar la cuenta de <b>${esc(d.nombre)}</b>? Ya no podrá iniciar sesión. Su historial de compras y ventas se conserva.`)) return;
+    try { await api(`/api/cuentas/${d.id}`, { method: "DELETE" }); toast("Cuenta eliminada"); refresh(); }
+    catch (e) { toastErr(e); }
+  },
+
+  /* Mi contraseña (todos) */
+  cambiarPassword() {
+    modal.open({
+      title: "Cambiar contraseña", sub: esc(state.user.nombre_display),
+      body: `<form class="form" id="mForm" novalidate><div class="form-error" id="mErr"></div>
+        ${field("Contraseña actual", "actual", { type: "password", required: true, attrs: 'autocomplete="current-password"' })}
+        ${field("Nueva contraseña", "nueva", { type: "password", required: true, placeholder: "Mínimo 8 caracteres", attrs: 'autocomplete="new-password"' })}
+        ${field("Repite la nueva contraseña", "nueva2", { type: "password", required: true, attrs: 'autocomplete="new-password"' })}</form>`,
+      foot: `<button class="btn btn-secondary" data-action="closeModal">Cancelar</button><button class="btn btn-primary" id="mSave">${icon("check")} Guardar</button>`
+    });
+    $("#mSave").onclick = e => submitForm(e.currentTarget, async v => {
+      if (v.nueva.length < 8) throw new Error("La nueva contraseña debe tener al menos 8 caracteres");
+      if (v.nueva !== v.nueva2) throw new Error("Las contraseñas nuevas no coinciden");
+      await api("/api/mi-password", { method: "PUT", body: { actual: v.actual, nueva: v.nueva } });
+      modal.close(); toast("Contraseña actualizada");
+    });
+  },
 
   /* Productos */
   nuevoProducto: () => actions.formProducto(),
@@ -1054,8 +1243,9 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#menuBtn").addEventListener("click", openSidebar);
   $("#backdrop").addEventListener("click", closeSidebar);
   $("#logoutBtn").addEventListener("click", () => logout());
+  $("#passwordBtn").addEventListener("click", () => actions.cambiarPassword());
   $("#themeBtn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
-  $("#alertBtn").addEventListener("click", () => navigate(state.user.rol === "admin" ? "dashboard" : "alertas"));
+  $("#alertBtn").addEventListener("click", () => navigate(isAdmin() ? "dashboard" : "alertas"));
   $("#cartBtn").addEventListener("click", () => navigate("carrito"));
   $("#globalSearch").addEventListener("input", debounce(e => {
     const q = e.target.value.trim(); if (!q) return;

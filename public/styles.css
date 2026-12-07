@@ -166,6 +166,11 @@ svg.i { width: 18px; height: 18px; flex-shrink: 0; stroke: currentColor; fill: n
   padding: 10px 12px; border-radius: var(--radius-sm); font-size: .85rem; margin-bottom: 14px;
 }
 .login-error.show { display: flex; animation: shake .4s; }
+.switch-auth { text-align: center; font-size: .86rem; color: var(--text-2); }
+.link-btn { color: var(--brand-600); font-weight: 700; padding: 0; }
+.link-btn:hover { text-decoration: underline; }
+[data-theme="dark"] .link-btn { color: var(--brand-400); }
+.sidebar-foot .btn-ghost { height: 36px; }
 .login-foot { margin-top: 28px; font-size: .78rem; color: var(--text-3); text-align: center; }
 
 /* ── Formularios ──────────────────────────────────────────── */

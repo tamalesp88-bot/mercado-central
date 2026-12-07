@@ -7,7 +7,8 @@ const express     = require("express");
 const compression = require("compression");
 const path        = require("path");
 const { query, tx, toRow, withId, pool } = require("./src/db");
-const { hashPassword, isHashed, verifyPassword, createToken, requireAuth } = require("./src/auth");
+const { hashPassword, isHashed, verifyPassword, createToken, requireAuth, rateLimit, randomPassword } = require("./src/auth");
+const { migrate } = require("./src/migrate");
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -65,15 +66,176 @@ const PRODUCT_COLS = ["codigo_barras", "nombre", "descripcion", "categoria", "su
   "disponible_tienda", "requiere_refrigeracion", "tags", "accion_producto_vencido"];
 
 // ── AUTH ───────────────────────────────────────────────────
-app.post("/api/login", route(async (req, res) => {
+const AUTH_LIMIT = rateLimit(20, 10 * 60 * 1000);
+const sesionDe = u => ({ id: u.id, rol: u.rol, nombre_display: u.nombre_display, cargo: u.cargo, cliente_id: u.cliente_id });
+
+app.post("/api/login", AUTH_LIMIT, route(async (req, res) => {
   const usuario  = String(req.body.usuario || "").trim();
   const password = String(req.body.password || "");
   if (!usuario || !password) throw new HttpError(400, "Usuario y contraseña son obligatorios");
   const [u] = await query("SELECT * FROM usuarios_sistema WHERE usuario = ? LIMIT 1", [usuario]);
   if (!u || !verifyPassword(password, u.password)) throw new HttpError(401, "Usuario o contraseña incorrectos");
+  if (u.activo === false) throw new HttpError(403, "Tu cuenta está suspendida. Contacta a un administrador.");
   if (!isHashed(u.password)) await query("UPDATE usuarios_sistema SET password = ? WHERE id = ?", [hashPassword(password), u.id]);
-  const sesion = { id: u.id, rol: u.rol, nombre_display: u.nombre_display, cargo: u.cargo, cliente_id: u.cliente_id };
-  ok(res, { token: createToken(sesion), usuario: sesion });
+  const sesion = sesionDe(u);
+  ok(res, { token: createToken({ id: u.id }), usuario: sesion });
+}));
+
+// ── CUENTAS: validaciones comunes ──────────────────────────
+const USUARIO_RE = /^[\p{L}\p{N} ._-]{3,60}$/u;
+const EMAIL_RE   = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function validarUsuario(usuario) {
+  if (!USUARIO_RE.test(usuario)) throw new HttpError(400, "El usuario debe tener de 3 a 60 caracteres (letras, números, espacios, . _ -)");
+}
+function validarPassword(p) {
+  if (typeof p !== "string" || p.length < 8 || p.length > 100) throw new HttpError(400, "La contraseña debe tener al menos 8 caracteres");
+}
+async function usuarioLibre(conn, usuario, exceptId = 0) {
+  const [[r]] = await conn.query("SELECT id FROM usuarios_sistema WHERE usuario = ? AND id <> ?", [usuario, exceptId]);
+  if (r) throw new HttpError(409, "Ese nombre de usuario ya está en uso");
+}
+/** Crea la ficha de cliente para una cuenta y devuelve su id. */
+async function crearFichaCliente(conn, { nombre, apellido = "", email = "", telefono = null }) {
+  const [r] = await conn.query("INSERT INTO clientes SET ?", [{
+    nombre: nombre.slice(0, 100), apellido: (apellido || "—").slice(0, 100), email: email || "sin-correo@mercadocentral.mx",
+    telefono, numero_cliente: `TMP-${Date.now()}-${Math.random()}`, historial_compras: "[]"
+  }]);
+  await conn.query("UPDATE clientes SET numero_cliente = ? WHERE id = ?", [`CLI-${pad(r.insertId, 5)}`, r.insertId]);
+  return r.insertId;
+}
+
+// Registro público: crea una cuenta de cliente e inicia sesión
+app.post("/api/registro", AUTH_LIMIT, route(async (req, res) => {
+  const b = req.body;
+  const nombre = String(b.nombre || "").trim(), apellido = String(b.apellido || "").trim();
+  const email = String(b.email || "").trim(), usuario = String(b.usuario || "").trim();
+  if (!nombre || !apellido) throw new HttpError(400, "Nombre y apellido son obligatorios");
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, "Escribe un correo válido");
+  validarUsuario(usuario);
+  validarPassword(b.password);
+  const u = await tx(async conn => {
+    await usuarioLibre(conn, usuario);
+    const clienteId = await crearFichaCliente(conn, { nombre, apellido, email, telefono: String(b.telefono || "").trim() || null });
+    const [r] = await conn.query("INSERT INTO usuarios_sistema SET ?", [{
+      usuario, password: hashPassword(b.password), rol: "cliente", nombre_display: nombre.slice(0, 100),
+      cargo: "Cliente", cliente_id: clienteId, email
+    }]);
+    return { id: r.insertId, rol: "cliente", nombre_display: nombre, cargo: "Cliente", cliente_id: clienteId };
+  });
+  ok(res, { token: createToken({ id: u.id }), usuario: u });
+}));
+
+// Cambiar la propia contraseña (cualquier rol)
+app.put("/api/mi-password", requireAuth(), AUTH_LIMIT, route(async (req, res) => {
+  const [u] = await query("SELECT password FROM usuarios_sistema WHERE id = ?", [req.user.id]);
+  if (!verifyPassword(String(req.body.actual || ""), u.password)) throw new HttpError(400, "La contraseña actual no es correcta");
+  validarPassword(req.body.nueva);
+  await query("UPDATE usuarios_sistema SET password = ? WHERE id = ?", [hashPassword(req.body.nueva), req.user.id]);
+  ok(res, { updated: true });
+}));
+
+app.get("/api/sesion", requireAuth(), route(async (req, res) => ok(res, sesionDe(req.user))));
+
+// ── GESTIÓN DE CUENTAS (solo superadmin) ───────────────────
+const SUPER = requireAuth("superadmin");
+const ROLES_ASIGNABLES = ["admin", "empleado", "cliente"];
+
+app.get("/api/cuentas", SUPER, route(async (req, res) => {
+  ok(res, await query(`
+    SELECT u.id, u.usuario, u.rol, u.nombre_display, u.cargo, u.email, u.activo, u.creado_en, u.cliente_id,
+           c.numero_cliente
+      FROM usuarios_sistema u LEFT JOIN clientes c ON c.id = u.cliente_id
+     ORDER BY FIELD(u.rol, 'superadmin', 'admin', 'empleado', 'cliente'), u.nombre_display`));
+}));
+
+/** Carga la cuenta objetivo y aplica las reglas de protección. */
+async function cuentaEditable(conn, req, id) {
+  const [[t]] = await conn.query("SELECT * FROM usuarios_sistema WHERE id = ? FOR UPDATE", [id]);
+  if (!t) throw new HttpError(404, "Cuenta no encontrada");
+  if (t.id === req.user.id) throw new HttpError(403, "No puedes modificar tu propia cuenta desde aquí");
+  if (t.rol === "superadmin") throw new HttpError(403, "No puedes modificar a otro superadmin");
+  return t;
+}
+
+app.post("/api/cuentas", SUPER, route(async (req, res) => {
+  const b = req.body;
+  const usuario = String(b.usuario || "").trim();
+  const rol = ROLES_ASIGNABLES.includes(b.rol) ? b.rol : null;
+  const nombre_display = String(b.nombre_display || "").trim();
+  if (!rol) throw new HttpError(400, "Rol inválido");
+  if (!nombre_display) throw new HttpError(400, "El nombre es obligatorio");
+  validarUsuario(usuario);
+  const email = String(b.email || "").trim() || null;
+  if (email && !EMAIL_RE.test(email)) throw new HttpError(400, "Correo inválido");
+  const generada = !b.password;
+  const password = generada ? randomPassword() : String(b.password);
+  validarPassword(password);
+  const id = await tx(async conn => {
+    await usuarioLibre(conn, usuario);
+    const [first, ...rest] = nombre_display.split(" ");
+    const cliente_id = rol === "cliente" ? await crearFichaCliente(conn, { nombre: first, apellido: rest.join(" "), email }) : null;
+    const [r] = await conn.query("INSERT INTO usuarios_sistema SET ?", [{
+      usuario, password: hashPassword(password), rol, nombre_display: nombre_display.slice(0, 100),
+      cargo: String(b.cargo || "").trim().slice(0, 80) || { admin: "Administrador", empleado: "Empleado", cliente: "Cliente" }[rol],
+      email, cliente_id
+    }]);
+    return r.insertId;
+  });
+  ok(res, { id, password: generada ? password : undefined });
+}));
+
+app.put("/api/cuentas/:id", SUPER, route(async (req, res) => {
+  const id = intId(req.params.id), b = req.body;
+  await tx(async conn => {
+    const t = await cuentaEditable(conn, req, id);
+    const upd = {};
+    if (b.usuario !== undefined) {
+      const usuario = String(b.usuario).trim();
+      validarUsuario(usuario); await usuarioLibre(conn, usuario, id); upd.usuario = usuario;
+    }
+    if (b.nombre_display !== undefined) {
+      const n = String(b.nombre_display).trim(); if (!n) throw new HttpError(400, "El nombre es obligatorio");
+      upd.nombre_display = n.slice(0, 100);
+    }
+    if (b.cargo !== undefined) upd.cargo = String(b.cargo).trim().slice(0, 80) || null;
+    if (b.email !== undefined) {
+      const e = String(b.email).trim();
+      if (e && !EMAIL_RE.test(e)) throw new HttpError(400, "Correo inválido");
+      upd.email = e || null;
+    }
+    if (b.activo !== undefined) upd.activo = b.activo ? 1 : 0;
+    if (b.rol !== undefined) {
+      if (!ROLES_ASIGNABLES.includes(b.rol)) throw new HttpError(400, "Rol inválido");
+      upd.rol = b.rol;
+      if (b.rol === "cliente" && !t.cliente_id) {
+        const nombre = upd.nombre_display || t.nombre_display;
+        const [first, ...rest] = nombre.split(" ");
+        upd.cliente_id = await crearFichaCliente(conn, { nombre: first, apellido: rest.join(" "), email: upd.email ?? t.email });
+      }
+    }
+    if (!Object.keys(upd).length) throw new HttpError(400, "Nada que actualizar");
+    await conn.query("UPDATE usuarios_sistema SET ? WHERE id = ?", [upd, id]);
+  });
+  ok(res, { updated: true });
+}));
+
+app.post("/api/cuentas/:id/reset-password", SUPER, route(async (req, res) => {
+  const id = intId(req.params.id);
+  const password = randomPassword();
+  await tx(async conn => {
+    await cuentaEditable(conn, req, id);
+    await conn.query("UPDATE usuarios_sistema SET password = ? WHERE id = ?", [hashPassword(password), id]);
+  });
+  ok(res, { password });
+}));
+
+app.delete("/api/cuentas/:id", SUPER, route(async (req, res) => {
+  const id = intId(req.params.id);
+  await tx(async conn => {
+    await cuentaEditable(conn, req, id);
+    await conn.query("DELETE FROM usuarios_sistema WHERE id = ?", [id]);
+  });
+  ok(res, { deleted: true });
 }));
 
 app.get("/api/health", route(async (req, res) => {
@@ -426,12 +588,18 @@ app.use((e, req, res, next) => {
 });
 
 // ── Inicio ─────────────────────────────────────────────────
-const server = app.listen(PORT, async () => {
-  console.log(`\n🛒  Mercado Central activo en http://localhost:${PORT}`);
-  try { await query("SELECT 1"); console.log("✅  MySQL conectado\n"); }
-  catch (e) { console.error(`⚠  No se pudo conectar a MySQL (${e.code || e.message}). ¿Está encendido MySQL en XAMPP?\n`); }
-});
+let server;
+(async () => {
+  try {
+    await query("SELECT 1");
+    console.log("✅  MySQL conectado");
+    await migrate(pool);
+  } catch (e) {
+    console.error(`⚠  Problema con MySQL (${e.code || e.message}). ¿Está encendido MySQL en XAMPP?`);
+  }
+  server = app.listen(PORT, () => console.log(`🛒  Mercado Central activo en http://localhost:${PORT}\n`));
+})();
 
-const shutdown = () => server.close(() => pool.end().finally(() => process.exit(0)));
+const shutdown = () => (server ? server.close(() => pool.end().finally(() => process.exit(0))) : process.exit(0));
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

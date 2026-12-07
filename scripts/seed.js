@@ -32,6 +32,7 @@ async function main() {
     await conn.query(sql);
     console.log(`✅  ${file} ejecutado`);
   }
+  await require("../src/migrate").migrate(conn);
   const [[r]] = await conn.query("SELECT COUNT(*) AS n FROM productos");
   console.log(`🛒  Listo: ${r.n} productos cargados.`);
   await conn.end();
