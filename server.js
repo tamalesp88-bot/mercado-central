@@ -36,6 +36,8 @@ class HttpError extends Error { constructor(code, msg) { super(msg); this.code =
 const route = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const intId = v => { const n = Number.parseInt(v, 10); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, "ID inválido"); return n; };
 const pad = (n, len) => String(n).padStart(len, "0");
+/** Valor temporal único y corto (cabe en columnas VARCHAR(20) en modo estricto) para un folio que se reemplaza tras el INSERT. */
+const tmpId = () => "T" + require("crypto").randomBytes(8).toString("hex");
 
 const ADMIN = requireAuth("admin");
 const STAFF = requireAuth("admin", "empleado");
@@ -99,7 +101,7 @@ async function usuarioLibre(conn, usuario, exceptId = 0) {
 async function crearFichaCliente(conn, { nombre, apellido = "", email = "", telefono = null }) {
   const [r] = await conn.query("INSERT INTO clientes SET ?", [{
     nombre: nombre.slice(0, 100), apellido: (apellido || "—").slice(0, 100), email: email || "sin-correo@mercadocentral.mx",
-    telefono, numero_cliente: `TMP-${Date.now()}-${Math.random()}`, historial_compras: "[]"
+    telefono, numero_cliente: tmpId(), historial_compras: "[]"
   }]);
   await conn.query("UPDATE clientes SET numero_cliente = ? WHERE id = ?", [`CLI-${pad(r.insertId, 5)}`, r.insertId]);
   return r.insertId;
@@ -382,7 +384,7 @@ app.post("/api/usuarios", ADMIN, route(async (req, res) => {
   const b = req.body;
   if (!b.nombre || !b.apellido || !b.email) throw new HttpError(400, "Nombre, apellido y email son obligatorios");
   const numero_cliente = await tx(async conn => {
-    const [r] = await conn.query("INSERT INTO clientes SET ?", [{ ...toRow(b, CLI_COLS), numero_cliente: `TMP-${Date.now()}`, historial_compras: "[]" }]);
+    const [r] = await conn.query("INSERT INTO clientes SET ?", [{ ...toRow(b, CLI_COLS), numero_cliente: tmpId(), historial_compras: "[]" }]);
     const num = `CLI-${pad(r.insertId, 5)}`;
     await conn.query("UPDATE clientes SET numero_cliente = ? WHERE id = ?", [num, r.insertId]);
     return num;
@@ -406,7 +408,7 @@ app.post("/api/personal", ADMIN, route(async (req, res) => {
   const b = req.body;
   if (!b.nombre || !b.apellido || !b.email) throw new HttpError(400, "Nombre, apellido y email son obligatorios");
   const numero_empleado = await tx(async conn => {
-    const [r] = await conn.query("INSERT INTO personal SET ?", [{ ...toRow(b, EMP_COLS), numero_empleado: `TMP-${Date.now()}` }]);
+    const [r] = await conn.query("INSERT INTO personal SET ?", [{ ...toRow(b, EMP_COLS), numero_empleado: tmpId() }]);
     const num = `EMP-${pad(r.insertId, 3)}`;
     await conn.query("UPDATE personal SET numero_empleado = ? WHERE id = ?", [num, r.insertId]);
     return num;
@@ -444,7 +446,7 @@ app.get("/api/ventas/resumen", ADMIN, route(async (req, res) => {
 async function insertVenta(conn, data) {
   const tipo = data.tipo === "Gasto" ? "Gasto" : "Ingreso";
   const cols = ["canal", "cliente_id", "cajero_id", "subtotal", "descuentos", "impuestos", "costo_envio", "total", "metodo_pago", "estatus", "notas", "concepto"];
-  const [r] = await conn.query("INSERT INTO ventas SET ?", [{ ...toRow(data, cols), tipo, folio: `TMP-${Date.now()}-${Math.random()}` }]);
+  const [r] = await conn.query("INSERT INTO ventas SET ?", [{ ...toRow(data, cols), tipo, folio: tmpId() }]);
   const folio = `${tipo === "Ingreso" ? "VTA" : "GTO"}-${new Date().getFullYear()}-${pad(r.insertId, 5)}`;
   await conn.query("UPDATE ventas SET folio = ? WHERE id = ?", [folio, r.insertId]);
   return { id: r.insertId, folio };
