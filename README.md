@@ -56,7 +56,15 @@ $env:DATABASE_URL="mysql://usuario:contraseña@host:puerto/mercado_central"; $en
 4. En Render: **New → Blueprint** y elige el repositorio. `render.yaml` configura el servicio solo.
 5. Cuando lo pida, pega tu `DATABASE_URL`. `SESSION_SECRET` se genera automáticamente.
 
-Si tu proveedor usa un certificado autofirmado y la conexión falla por SSL, agrega `DB_SSL_STRICT=false`.
+La conexión va cifrada con SSL. Proveedores como Aiven firman con su propia CA, así que por defecto no se valida el certificado; si tu proveedor usa una CA pública y quieres validarla, agrega `DB_SSL_STRICT=true`.
+
+6. **Cambia las contraseñas de prueba en producción** (son públicas en este README):
+
+```powershell
+$env:DATABASE_URL="mysql://..."; node scripts/set-passwords.js
+```
+
+   Genera contraseñas aleatorias para todas las cuentas y las muestra una sola vez.
 
 ## Variables de entorno
 

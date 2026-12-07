@@ -23,8 +23,26 @@ function typeCast(field, next) {
   return next();
 }
 
+/** mysql://user:pass@host:port/db?ssl-mode=REQUIRED → opciones de mysql2 (ignora parámetros desconocidos). */
+function parseUrl(url) {
+  const u = new URL(url);
+  return {
+    host: u.hostname,
+    port: Number(u.port || 3306),
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    database: decodeURIComponent(u.pathname.replace(/^\//, "")) || undefined
+  };
+}
+
+function sslOptions() {
+  const urlWantsSsl = /ssl-mode=(required|verify)/i.test(process.env.DATABASE_URL || "");
+  if (process.env.DB_SSL !== "true" && !urlWantsSsl) return undefined;
+  return { rejectUnauthorized: process.env.DB_SSL_STRICT === "true" };
+}
+
 function buildConfig() {
-  const ssl = process.env.DB_SSL === "true" ? { rejectUnauthorized: process.env.DB_SSL_STRICT !== "false" } : undefined;
+  const ssl = sslOptions();
   const base = {
     waitForConnections: true,
     connectionLimit: Number(process.env.DB_POOL || 10),
@@ -35,7 +53,7 @@ function buildConfig() {
     typeCast,
     ssl
   };
-  if (process.env.DATABASE_URL) return { ...base, uri: process.env.DATABASE_URL };
+  if (process.env.DATABASE_URL) return { ...base, ...parseUrl(process.env.DATABASE_URL) };
   return {
     ...base,
     host: process.env.DB_HOST || "127.0.0.1",
@@ -87,4 +105,4 @@ function toRow(obj, allowed) {
 /** Añade _id (compatibilidad con el frontend original). */
 const withId = r => (r ? { _id: r.id, ...r } : r);
 
-module.exports = { pool, query, tx, toRow, withId };
+module.exports = { pool, query, tx, toRow, withId, parseUrl, sslOptions };

@@ -9,10 +9,12 @@ const path  = require("path");
 const mysql = require("mysql2/promise");
 
 async function main() {
-  const ssl = process.env.DB_SSL === "true" ? { rejectUnauthorized: process.env.DB_SSL_STRICT !== "false" } : undefined;
+  const { parseUrl, sslOptions, pool } = require("../src/db");
+  pool.end().catch(() => {});
+  const ssl = sslOptions();
   let conn;
   if (process.env.DATABASE_URL) {
-    conn = await mysql.createConnection({ uri: process.env.DATABASE_URL, multipleStatements: true, charset: "utf8mb4", ssl });
+    conn = await mysql.createConnection({ ...parseUrl(process.env.DATABASE_URL), multipleStatements: true, charset: "utf8mb4", ssl });
   } else {
     const dbName = process.env.DB_NAME || "mercado_central";
     conn = await mysql.createConnection({
