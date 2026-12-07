@@ -1,0 +1,437 @@
+// ============================================================
+//  MERCADO CENTRAL — server.js  v5.0
+//  Express + MySQL (XAMPP / MariaDB local · MySQL remoto en Render)
+// ============================================================
+require("dotenv").config();
+const express     = require("express");
+const compression = require("compression");
+const path        = require("path");
+const { query, tx, toRow, withId, pool } = require("./src/db");
+const { hashPassword, isHashed, verifyPassword, createToken, requireAuth } = require("./src/auth");
+
+const app  = express();
+const PORT = process.env.PORT || 3000;
+const PUBLIC = path.join(__dirname, "public");
+
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use(compression());
+app.use(express.json({ limit: "200kb" }));
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "same-origin");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  next();
+});
+app.use(express.static(PUBLIC, {
+  maxAge: process.env.NODE_ENV === "production" ? "7d" : 0,
+  setHeaders: (res, file) => { if (file.endsWith(".html")) res.setHeader("Cache-Control", "no-cache"); }
+}));
+
+// ── Utilidades ─────────────────────────────────────────────
+const ok = (res, data) => res.json({ success: true, data });
+class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+const route = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const intId = v => { const n = Number.parseInt(v, 10); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, "ID inválido"); return n; };
+const pad = (n, len) => String(n).padStart(len, "0");
+
+const ADMIN = requireAuth("admin");
+const STAFF = requireAuth("admin", "empleado");
+const ANY   = requireAuth();
+
+// ── Productos: estado calculado en SQL (sin recálculos manuales) ──
+const PRODUCT_SELECT = `
+  SELECT p.*,
+         DATEDIFF(p.fecha_caducidad, CURDATE()) AS dias_para_caducar
+    FROM productos p`;
+
+function hydrateProducto(p, rol) {
+  if (!p) return p;
+  const dias = p.dias_para_caducar;
+  const out = {
+    ...withId(p),
+    alerta_caducidad: dias >= 0 && dias <= 10,
+    producto_vencido: dias < 0,
+    disponible_web:    !!p.disponible_web && dias >= 0,
+    disponible_tienda: !!p.disponible_tienda && dias >= 0
+  };
+  if (rol === "cliente") { delete out.precio_compra; delete out.historial_precios; delete out.proveedor_id; delete out.ubicacion_almacen; }
+  return out;
+}
+
+const PRODUCT_COLS = ["codigo_barras", "nombre", "descripcion", "categoria", "subcategoria", "marca", "proveedor_id",
+  "precio_compra", "precio_venta", "precio_web", "impuesto", "unidad_medida", "contenido_neto", "stock_actual",
+  "stock_minimo", "stock_maximo", "ubicacion_almacen", "fecha_caducidad", "imagen_url", "disponible_web",
+  "disponible_tienda", "requiere_refrigeracion", "tags", "accion_producto_vencido"];
+
+// ── AUTH ───────────────────────────────────────────────────
+app.post("/api/login", route(async (req, res) => {
+  const usuario  = String(req.body.usuario || "").trim();
+  const password = String(req.body.password || "");
+  if (!usuario || !password) throw new HttpError(400, "Usuario y contraseña son obligatorios");
+  const [u] = await query("SELECT * FROM usuarios_sistema WHERE usuario = ? LIMIT 1", [usuario]);
+  if (!u || !verifyPassword(password, u.password)) throw new HttpError(401, "Usuario o contraseña incorrectos");
+  if (!isHashed(u.password)) await query("UPDATE usuarios_sistema SET password = ? WHERE id = ?", [hashPassword(password), u.id]);
+  const sesion = { id: u.id, rol: u.rol, nombre_display: u.nombre_display, cargo: u.cargo, cliente_id: u.cliente_id };
+  ok(res, { token: createToken(sesion), usuario: sesion });
+}));
+
+app.get("/api/health", route(async (req, res) => {
+  await query("SELECT 1");
+  ok(res, { db: "ok" });
+}));
+
+// ── DASHBOARD ──────────────────────────────────────────────
+app.get("/api/dashboard", STAFF, route(async (req, res) => {
+  const [productos, [totales], [clientes], entregasActivas] = await Promise.all([
+    query(`${PRODUCT_SELECT}
+            WHERE p.fecha_caducidad <= CURDATE() + INTERVAL 10 DAY OR p.stock_actual <= p.stock_minimo
+            ORDER BY p.fecha_caducidad`),
+    query(`SELECT (SELECT COUNT(*) FROM productos) AS total_productos,
+                  COALESCE(SUM(CASE WHEN tipo='Ingreso' THEN total END),0) AS ingresos,
+                  COALESCE(SUM(CASE WHEN tipo='Gasto'   THEN total END),0) AS gastos
+             FROM ventas`),
+    query("SELECT COUNT(*) AS n FROM clientes"),
+    query("SELECT * FROM entregas WHERE estatus = 'En camino' ORDER BY fecha_pedido DESC")
+  ]);
+  const prods     = productos.map(p => hydrateProducto(p, req.user.rol));
+  const vencidos  = prods.filter(p => p.producto_vencido);
+  const alertas   = prods.filter(p => p.alerta_caducidad);
+  const stockBajo = prods.filter(p => p.stock_actual <= p.stock_minimo);
+  ok(res, {
+    kpis: {
+      total_productos: totales.total_productos,
+      ingresos_mes: totales.ingresos,
+      gastos_mes: totales.gastos,
+      balance: totales.ingresos - totales.gastos,
+      productos_vencidos: vencidos.length,
+      alertas_caducidad: alertas.length,
+      stock_bajo: stockBajo.length,
+      total_clientes: clientes.n,
+      entregas_activas: entregasActivas.length
+    },
+    vencidos, alertas, stockBajo,
+    entregasActivas: entregasActivas.map(withId)
+  });
+}));
+
+// ── PRODUCTOS ──────────────────────────────────────────────
+app.get("/api/productos", ANY, route(async (req, res) => {
+  const { categoria, estado, q } = req.query;
+  const where = [], params = [];
+  if (categoria) { where.push("p.categoria = ?"); params.push(categoria); }
+  if (estado === "vencido")    where.push("p.fecha_caducidad < CURDATE()");
+  if (estado === "alerta")     where.push("p.fecha_caducidad BETWEEN CURDATE() AND CURDATE() + INTERVAL 10 DAY");
+  if (estado === "bajo_stock") where.push("p.stock_actual <= p.stock_minimo");
+  if (estado === "ok")         where.push("p.fecha_caducidad > CURDATE() + INTERVAL 10 DAY AND p.stock_actual > p.stock_minimo");
+  if (q) { where.push("(p.nombre LIKE ? OR p.codigo_barras LIKE ? OR p.marca LIKE ?)"); const like = `%${q}%`; params.push(like, like, like); }
+  if (req.user.rol === "cliente") where.push("p.disponible_web = 1 AND p.fecha_caducidad >= CURDATE() AND p.stock_actual > 0");
+  const rows = await query(`${PRODUCT_SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY p.nombre`, params);
+  ok(res, rows.map(p => hydrateProducto(p, req.user.rol)));
+}));
+
+app.get("/api/productos/:id", ANY, route(async (req, res) => {
+  const [p] = await query(`${PRODUCT_SELECT} WHERE p.id = ?`, [intId(req.params.id)]);
+  if (!p) throw new HttpError(404, "Producto no encontrado");
+  ok(res, hydrateProducto(p, req.user.rol));
+}));
+
+app.post("/api/productos", ADMIN, route(async (req, res) => {
+  const b = req.body;
+  if (!b.nombre || !b.codigo_barras || !b.fecha_caducidad) throw new HttpError(400, "Nombre, código y fecha de caducidad son obligatorios");
+  const row = toRow({ ...b, historial_precios: [{ precio: Number(b.precio_venta) || 0, fecha: new Date().toISOString().slice(0, 10) }] },
+    [...PRODUCT_COLS, "historial_precios"]);
+  const r = await query("INSERT INTO productos SET ?", [row]);
+  ok(res, { insertedId: r.insertId });
+}));
+
+app.put("/api/productos/:id", ADMIN, route(async (req, res) => {
+  const id = intId(req.params.id);
+  const row = toRow(req.body, PRODUCT_COLS);
+  if (!Object.keys(row).length) throw new HttpError(400, "Nada que actualizar");
+  await tx(async conn => {
+    if ("precio_venta" in row) {
+      const [[cur]] = await conn.query("SELECT precio_venta, historial_precios FROM productos WHERE id = ? FOR UPDATE", [id]);
+      if (cur && Number(cur.precio_venta) !== Number(row.precio_venta)) {
+        const hist = Array.isArray(cur.historial_precios) ? cur.historial_precios : [];
+        hist.push({ precio: Number(row.precio_venta), fecha: new Date().toISOString().slice(0, 10) });
+        row.historial_precios = JSON.stringify(hist);
+      }
+    }
+    await conn.query("UPDATE productos SET ? WHERE id = ?", [row, id]);
+  });
+  ok(res, { updated: true });
+}));
+
+app.patch("/api/productos/:id/stock", STAFF, route(async (req, res) => {
+  const stock = Number.parseInt(req.body.stock_actual, 10);
+  if (!Number.isInteger(stock) || stock < 0) throw new HttpError(400, "Stock inválido");
+  await query("UPDATE productos SET stock_actual = ? WHERE id = ?", [stock, intId(req.params.id)]);
+  ok(res, { updated: true });
+}));
+
+app.delete("/api/productos/:id", ADMIN, route(async (req, res) => {
+  await query("DELETE FROM productos WHERE id = ?", [intId(req.params.id)]);
+  ok(res, { deleted: true });
+}));
+
+// ── PROVEEDORES ────────────────────────────────────────────
+const PROV_COLS = ["nombre_empresa", "nombre_contacto", "telefono", "email", "ciudad", "direccion", "categoria_principal",
+  "productos_suministrados", "condiciones_pago", "frecuencia_entrega", "calificacion", "activo", "contrato_vigente_hasta"];
+
+app.get("/api/proveedores", ADMIN, route(async (req, res) => {
+  ok(res, (await query("SELECT * FROM proveedores ORDER BY nombre_empresa")).map(withId));
+}));
+
+app.get("/api/proveedores/:id", ADMIN, route(async (req, res) => {
+  const [p] = await query("SELECT * FROM proveedores WHERE id = ?", [intId(req.params.id)]);
+  if (!p) throw new HttpError(404, "Proveedor no encontrado");
+  ok(res, withId(p));
+}));
+
+app.post("/api/proveedores", ADMIN, route(async (req, res) => {
+  const b = req.body;
+  if (!b.nombre_empresa || !b.nombre_contacto || !b.email) throw new HttpError(400, "Empresa, contacto y email son obligatorios");
+  if (b.contrato_vigente_hasta) b.contrato_vigente_hasta = String(b.contrato_vigente_hasta).slice(0, 10);
+  const r = await query("INSERT INTO proveedores SET ?", [toRow(b, PROV_COLS)]);
+  ok(res, { insertedId: r.insertId });
+}));
+
+app.delete("/api/proveedores/:id", ADMIN, route(async (req, res) => {
+  await query("DELETE FROM proveedores WHERE id = ?", [intId(req.params.id)]);
+  ok(res, { deleted: true });
+}));
+
+// ── CLIENTES ───────────────────────────────────────────────
+const CLI_COLS = ["nombre", "apellido", "email", "telefono", "tipo_cliente", "metodo_pago_preferido", "direccion_principal", "activo"];
+
+app.get("/api/usuarios", ADMIN, route(async (req, res) => {
+  ok(res, (await query("SELECT * FROM clientes ORDER BY id")).map(withId));
+}));
+
+app.get("/api/usuarios/:id", ADMIN, route(async (req, res) => {
+  const [u] = await query("SELECT * FROM clientes WHERE id = ?", [intId(req.params.id)]);
+  if (!u) throw new HttpError(404, "Cliente no encontrado");
+  ok(res, withId(u));
+}));
+
+app.post("/api/usuarios", ADMIN, route(async (req, res) => {
+  const b = req.body;
+  if (!b.nombre || !b.apellido || !b.email) throw new HttpError(400, "Nombre, apellido y email son obligatorios");
+  const numero_cliente = await tx(async conn => {
+    const [r] = await conn.query("INSERT INTO clientes SET ?", [{ ...toRow(b, CLI_COLS), numero_cliente: `TMP-${Date.now()}`, historial_compras: "[]" }]);
+    const num = `CLI-${pad(r.insertId, 5)}`;
+    await conn.query("UPDATE clientes SET numero_cliente = ? WHERE id = ?", [num, r.insertId]);
+    return num;
+  });
+  ok(res, { numero_cliente });
+}));
+
+app.delete("/api/usuarios/:id", ADMIN, route(async (req, res) => {
+  await query("DELETE FROM clientes WHERE id = ?", [intId(req.params.id)]);
+  ok(res, { deleted: true });
+}));
+
+// ── PERSONAL ───────────────────────────────────────────────
+const EMP_COLS = ["nombre", "apellido", "rol", "nivel_acceso", "email", "telefono", "turno", "activo", "permisos", "sucursal_asignada", "salario"];
+
+app.get("/api/personal", ADMIN, route(async (req, res) => {
+  ok(res, (await query("SELECT * FROM personal ORDER BY id")).map(withId));
+}));
+
+app.post("/api/personal", ADMIN, route(async (req, res) => {
+  const b = req.body;
+  if (!b.nombre || !b.apellido || !b.email) throw new HttpError(400, "Nombre, apellido y email son obligatorios");
+  const numero_empleado = await tx(async conn => {
+    const [r] = await conn.query("INSERT INTO personal SET ?", [{ ...toRow(b, EMP_COLS), numero_empleado: `TMP-${Date.now()}` }]);
+    const num = `EMP-${pad(r.insertId, 3)}`;
+    await conn.query("UPDATE personal SET numero_empleado = ? WHERE id = ?", [num, r.insertId]);
+    return num;
+  });
+  ok(res, { numero_empleado });
+}));
+
+app.put("/api/personal/:id", ADMIN, route(async (req, res) => {
+  const row = toRow(req.body, EMP_COLS);
+  if (!Object.keys(row).length) throw new HttpError(400, "Nada que actualizar");
+  await query("UPDATE personal SET ? WHERE id = ?", [row, intId(req.params.id)]);
+  ok(res, { updated: true });
+}));
+
+app.delete("/api/personal/:id", ADMIN, route(async (req, res) => {
+  await query("DELETE FROM personal WHERE id = ?", [intId(req.params.id)]);
+  ok(res, { deleted: true });
+}));
+
+// ── VENTAS ─────────────────────────────────────────────────
+app.get("/api/ventas", ADMIN, route(async (req, res) => {
+  const { tipo, canal, desde, hasta } = req.query;
+  const where = [], params = [];
+  if (tipo)  { where.push("tipo = ?");   params.push(tipo); }
+  if (canal) { where.push("canal = ?");  params.push(canal); }
+  if (desde) { where.push("fecha >= ?"); params.push(desde); }
+  if (hasta) { where.push("fecha <= ?"); params.push(`${hasta} 23:59:59`); }
+  ok(res, (await query(`SELECT * FROM ventas ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY fecha DESC`, params)).map(withId));
+}));
+
+app.get("/api/ventas/resumen", ADMIN, route(async (req, res) => {
+  ok(res, await query("SELECT tipo AS _id, SUM(total) AS total, COUNT(*) AS cantidad FROM ventas GROUP BY tipo"));
+}));
+
+async function insertVenta(conn, data) {
+  const tipo = data.tipo === "Gasto" ? "Gasto" : "Ingreso";
+  const cols = ["canal", "cliente_id", "cajero_id", "subtotal", "descuentos", "impuestos", "costo_envio", "total", "metodo_pago", "estatus", "notas", "concepto"];
+  const [r] = await conn.query("INSERT INTO ventas SET ?", [{ ...toRow(data, cols), tipo, folio: `TMP-${Date.now()}-${Math.random()}` }]);
+  const folio = `${tipo === "Ingreso" ? "VTA" : "GTO"}-${new Date().getFullYear()}-${pad(r.insertId, 5)}`;
+  await conn.query("UPDATE ventas SET folio = ? WHERE id = ?", [folio, r.insertId]);
+  return { id: r.insertId, folio };
+}
+
+app.post("/api/ventas", ADMIN, route(async (req, res) => {
+  const out = await tx(conn => insertVenta(conn, req.body));
+  ok(res, { insertedId: out.id, folio: out.folio });
+}));
+
+// ── ENTREGAS ───────────────────────────────────────────────
+app.get("/api/entregas", STAFF, route(async (req, res) => {
+  ok(res, (await query("SELECT * FROM entregas ORDER BY fecha_pedido DESC")).map(withId));
+}));
+
+app.put("/api/entregas/:id/estatus", STAFF, route(async (req, res) => {
+  const estatus = String(req.body.estatus || "");
+  if (!["En camino", "Entregado", "Cancelado"].includes(estatus)) throw new HttpError(400, "Estatus inválido");
+  await query(
+    `UPDATE entregas
+        SET estatus = ?,
+            fecha_entrega_real = IF(? = 'Entregado', NOW(), fecha_entrega_real),
+            tiempo_entrega_minutos = IF(? = 'Entregado', TIMESTAMPDIFF(MINUTE, fecha_pedido, NOW()), tiempo_entrega_minutos)
+      WHERE id = ?`, [estatus, estatus, estatus, intId(req.params.id)]);
+  ok(res, { updated: true });
+}));
+
+// ── CONFIG WEB ─────────────────────────────────────────────
+const CFG_COLS = ["nombre_sitio", "dominio", "logo_url", "colores_marca", "redes_sociales", "costos_web", "envios_config", "activo"];
+
+async function getConfig() {
+  const [cfg] = await query("SELECT * FROM configuracion_web ORDER BY id LIMIT 1");
+  return cfg || {};
+}
+
+app.get("/api/config-web", ANY, route(async (req, res) => ok(res, withId(await getConfig()))));
+
+app.put("/api/config-web", ADMIN, route(async (req, res) => {
+  const row = { ...toRow(req.body, CFG_COLS), ultima_actualizacion: new Date() };
+  const cfg = await getConfig();
+  if (cfg.id) await query("UPDATE configuracion_web SET ? WHERE id = ?", [row, cfg.id]);
+  else await query("INSERT INTO configuracion_web SET ?", [row]);
+  ok(res, { updated: true });
+}));
+
+// ── PORTAL CLIENTE ─────────────────────────────────────────
+const CLIENTE = requireAuth("cliente");
+
+app.get("/api/mi-cuenta", CLIENTE, route(async (req, res) => {
+  if (!req.user.cliente_id) return ok(res, null);
+  const [c] = await query("SELECT * FROM clientes WHERE id = ?", [req.user.cliente_id]);
+  ok(res, withId(c) || null);
+}));
+
+app.post("/api/pedidos", CLIENTE, route(async (req, res) => {
+  const items = Array.isArray(req.body.items) ? req.body.items : [];
+  if (!items.length) throw new HttpError(400, "El carrito está vacío");
+  const tipo_envio  = ["Estándar", "Express", "Recolección en tienda"].includes(req.body.tipo_envio) ? req.body.tipo_envio : "Estándar";
+  const metodo_pago = String(req.body.metodo_pago || "Efectivo").slice(0, 40);
+  const clienteId   = req.user.cliente_id;
+  if (!clienteId) throw new HttpError(400, "Tu cuenta no tiene un cliente asociado");
+
+  const result = await tx(async conn => {
+    const ids = items.map(i => intId(i.id));
+    const [prods] = await conn.query(
+      "SELECT id, nombre, precio_web, stock_actual, disponible_web, fecha_caducidad >= CURDATE() AS vigente FROM productos WHERE id IN (?) FOR UPDATE", [ids]);
+    const byId = new Map(prods.map(p => [p.id, p]));
+
+    const lineas = items.map(i => {
+      const p = byId.get(Number(i.id));
+      const cantidad = Number.parseInt(i.cantidad, 10);
+      if (!p || !p.disponible_web || !Number(p.vigente)) throw new HttpError(409, "Un producto del carrito ya no está disponible");
+      if (!Number.isInteger(cantidad) || cantidad < 1) throw new HttpError(400, "Cantidad inválida");
+      if (cantidad > p.stock_actual) throw new HttpError(409, `Solo quedan ${p.stock_actual} unidades de ${p.nombre}`);
+      return { producto_id: p.id, nombre: p.nombre, cantidad, precio_unitario: p.precio_web, subtotal: +(p.precio_web * cantidad).toFixed(2) };
+    });
+
+    const [[cfgRow]] = await conn.query("SELECT envios_config FROM configuracion_web ORDER BY id LIMIT 1");
+    const envCfg   = (cfgRow && cfgRow.envios_config) || {};
+    const subtotal = +lineas.reduce((s, l) => s + l.subtotal, 0).toFixed(2);
+    const gratisDesde = envCfg.costo_gratis_desde ?? 500;
+    const costo_envio =
+      tipo_envio === "Recolección en tienda" ? 0 :
+      tipo_envio === "Express" ? (envCfg.costo_express ?? 35) :
+      subtotal >= gratisDesde ? 0 : (envCfg.costo_estandar ?? 45);
+    const total = +(subtotal + costo_envio).toFixed(2);
+
+    for (const l of lineas) {
+      await conn.query("UPDATE productos SET stock_actual = stock_actual - ? WHERE id = ?", [l.cantidad, l.producto_id]);
+    }
+
+    const venta = await insertVenta(conn, {
+      tipo: "Ingreso", canal: "En línea", cliente_id: clienteId, subtotal, costo_envio, total,
+      metodo_pago, estatus: "Pagado", concepto: `Pedido en línea (${lineas.length} productos)`
+    });
+    const pedido_id = `PED-${new Date().getFullYear()}-${pad(venta.id, 5)}`;
+
+    const [[cli]] = await conn.query("SELECT historial_compras, direccion_principal FROM clientes WHERE id = ? FOR UPDATE", [clienteId]);
+    const historial = Array.isArray(cli?.historial_compras) ? cli.historial_compras : [];
+    historial.unshift({
+      pedido_id, fecha: new Date().toISOString().slice(0, 19).replace("T", " "), lugar_compra: "En línea",
+      canal: "Página web oficial", total, subtotal, descuentos: 0, costo_envio, tipo_envio, metodo_pago,
+      estatus_pedido: tipo_envio === "Recolección en tienda" ? "Listo para recoger" : "En camino",
+      productos: lineas.map(({ nombre, cantidad, precio_unitario, subtotal }) => ({ nombre, cantidad, precio_unitario, subtotal }))
+    });
+    await conn.query("UPDATE clientes SET historial_compras = ?, puntos_lealtad = puntos_lealtad + ? WHERE id = ?",
+      [JSON.stringify(historial), Math.floor(total / 10), clienteId]);
+
+    if (tipo_envio !== "Recolección en tienda") {
+      const horas = tipo_envio === "Express" ? 1 : 4;
+      await conn.query(
+        `INSERT INTO entregas SET folio_entrega = ?, pedido_id = ?, cliente_id = ?, tipo_envio = ?, costo_envio = ?,
+           direccion_entrega = ?, repartidor = ?, estatus = 'En camino', fecha_estimada_entrega = NOW() + INTERVAL ? HOUR`,
+        [`ENT-${new Date().getFullYear()}-${pad(venta.id, 5)}`, pedido_id, clienteId, tipo_envio, costo_envio,
+         cli?.direccion_principal ? JSON.stringify(cli.direccion_principal) : null,
+         JSON.stringify({ nombre: "Por asignar" }), horas]);
+    }
+    return { pedido_id, folio: venta.folio, total, costo_envio, tipo_envio, metodo_pago };
+  });
+  ok(res, result);
+}));
+
+// Compatibilidad: el estado de caducidad ya se calcula en cada consulta.
+app.post("/api/recalcular-alertas", ADMIN, route(async (req, res) => {
+  const [r] = await query("SELECT COUNT(*) AS n FROM productos");
+  ok(res, { actualizados: r.n });
+}));
+
+// ── 404 API y SPA ──────────────────────────────────────────
+app.use("/api", (req, res) => res.status(404).json({ success: false, error: "Ruta no encontrada" }));
+app.get("*", (req, res) => res.sendFile(path.join(PUBLIC, "index.html")));
+
+// ── Errores ────────────────────────────────────────────────
+// eslint-disable-next-line no-unused-vars
+app.use((e, req, res, next) => {
+  if (e instanceof HttpError) return res.status(e.code).json({ success: false, error: e.message });
+  if (e.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: "Ya existe un registro con ese valor único (código, folio o número)" });
+  if (e.type === "entity.parse.failed") return res.status(400).json({ success: false, error: "JSON inválido" });
+  console.error("❌", e);
+  const dbDown = ["ECONNREFUSED", "ER_ACCESS_DENIED_ERROR", "ER_BAD_DB_ERROR", "ETIMEDOUT", "PROTOCOL_CONNECTION_LOST"].includes(e.code);
+  res.status(dbDown ? 503 : 500).json({ success: false, error: dbDown ? "Base de datos no disponible" : "Error interno del servidor" });
+});
+
+// ── Inicio ─────────────────────────────────────────────────
+const server = app.listen(PORT, async () => {
+  console.log(`\n🛒  Mercado Central activo en http://localhost:${PORT}`);
+  try { await query("SELECT 1"); console.log("✅  MySQL conectado\n"); }
+  catch (e) { console.error(`⚠  No se pudo conectar a MySQL (${e.code || e.message}). ¿Está encendido MySQL en XAMPP?\n`); }
+});
+
+const shutdown = () => server.close(() => pool.end().finally(() => process.exit(0)));
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
