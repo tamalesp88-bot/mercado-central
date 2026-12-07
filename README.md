@@ -15,6 +15,7 @@ MySQL / MariaDB  (base: mercado_central)
 - [Manual de instalación](docs/MANUAL_INSTALACION.md)
 - [Manual de usuario](docs/MANUAL_USUARIO.md)
 - [Pruebas de rendimiento](docs/PRUEBAS_RENDIMIENTO.md) (`npm run perf`)
+- [Pruebas de seguridad](docs/PRUEBAS_SEGURIDAD.md) (`npm run security`)
 
 ## Cuentas de prueba
 

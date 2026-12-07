@@ -18,6 +18,12 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(compression());
 app.use(express.json({ limit: "200kb" }));
+// Los filtros de la URL deben ser texto: ?campo[a]=1 o ?campo[]=x llegarían como objeto o arreglo
+// y mysql2 los expandiría dentro de la consulta (inyección por tipos).
+app.use("/api", (req, res, next) => {
+  for (const v of Object.values(req.query)) if (typeof v !== "string") return res.status(400).json({ success: false, error: "Parámetros inválidos" });
+  next();
+});
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
@@ -585,6 +591,7 @@ app.use((e, req, res, next) => {
   if (e instanceof HttpError) return res.status(e.code).json({ success: false, error: e.message });
   if (e.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: "Ya existe un registro con ese valor único (código, folio o número)" });
   if (e.type === "entity.parse.failed") return res.status(400).json({ success: false, error: "JSON inválido" });
+  if (e.type === "entity.too.large") return res.status(413).json({ success: false, error: "La petición es demasiado grande" });
   console.error("❌", e);
   const dbDown = ["ECONNREFUSED", "ER_ACCESS_DENIED_ERROR", "ER_BAD_DB_ERROR", "ETIMEDOUT", "PROTOCOL_CONNECTION_LOST"].includes(e.code);
   res.status(dbDown ? 503 : 500).json({ success: false, error: dbDown ? "Base de datos no disponible" : "Error interno del servidor" });
