@@ -1,8 +1,11 @@
+# Configuración de Render. Debe estar en la raíz del repositorio;
+# rootDir indica que la aplicación vive en la carpeta proyecto/.
 services:
   - type: web
     name: mercado-central
     runtime: node
     plan: free
+    rootDir: proyecto
     buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health

@@ -1,0 +1,545 @@
+{
+  "fecha": "2026-12-12T02:05:41.509Z",
+  "objetivo": "http://localhost:3100",
+  "node": "v26.14.0",
+  "pass": 67,
+  "fail": 0,
+  "results": [
+    {
+      "id": "ACC-01",
+      "modulo": "Acceso y sesión",
+      "nombre": "El servidor responde y tiene base de datos",
+      "esperado": "HTTP 200, db ok",
+      "obtenido": "HTTP 200",
+      "ok": true
+    },
+    {
+      "id": "ACC-02",
+      "modulo": "Acceso y sesión",
+      "nombre": "Iniciar sesión como superadmin",
+      "esperado": "Sesión con rol superadmin",
+      "obtenido": "rol superadmin",
+      "ok": true
+    },
+    {
+      "id": "ACC-03",
+      "modulo": "Acceso y sesión",
+      "nombre": "Iniciar sesión como empleado",
+      "esperado": "Sesión con rol empleado",
+      "obtenido": "rol empleado",
+      "ok": true
+    },
+    {
+      "id": "ACC-04",
+      "modulo": "Acceso y sesión",
+      "nombre": "Iniciar sesión como cliente",
+      "esperado": "Sesión con rol cliente",
+      "obtenido": "rol cliente",
+      "ok": true
+    },
+    {
+      "id": "ACC-05",
+      "modulo": "Acceso y sesión",
+      "nombre": "Contraseña incorrecta",
+      "esperado": "HTTP 401",
+      "obtenido": "HTTP 401 «Usuario o contraseña incorrectos»",
+      "ok": true
+    },
+    {
+      "id": "ACC-06",
+      "modulo": "Acceso y sesión",
+      "nombre": "Campos vacíos",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Usuario y contraseña son obligatorios»",
+      "ok": true
+    },
+    {
+      "id": "ACC-07",
+      "modulo": "Acceso y sesión",
+      "nombre": "Recuperar la sesión guardada",
+      "esperado": "Devuelve el usuario actual",
+      "obtenido": "rol empleado",
+      "ok": true
+    },
+    {
+      "id": "REG-01",
+      "modulo": "Registro y contraseña",
+      "nombre": "Registrarse como cliente",
+      "esperado": "Cuenta creada con sesión iniciada",
+      "obtenido": "cuenta cliente creada",
+      "ok": true
+    },
+    {
+      "id": "REG-02",
+      "modulo": "Registro y contraseña",
+      "nombre": "Registrar un usuario repetido",
+      "esperado": "HTTP 409",
+      "obtenido": "HTTP 409 «Ese nombre de usuario ya está en uso»",
+      "ok": true
+    },
+    {
+      "id": "REG-03",
+      "modulo": "Registro y contraseña",
+      "nombre": "Registro con correo inválido",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Escribe un correo válido»",
+      "ok": true
+    },
+    {
+      "id": "REG-04",
+      "modulo": "Registro y contraseña",
+      "nombre": "Registro con contraseña corta",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «La contraseña debe tener al menos 8 caracteres»",
+      "ok": true
+    },
+    {
+      "id": "REG-05",
+      "modulo": "Registro y contraseña",
+      "nombre": "Cambiar contraseña con la actual incorrecta",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «La contraseña actual no es correcta»",
+      "ok": true
+    },
+    {
+      "id": "REG-06",
+      "modulo": "Registro y contraseña",
+      "nombre": "Cambiar contraseña y entrar con la nueva",
+      "esperado": "Cambio aceptado e inicio correcto",
+      "obtenido": "cambio 200, inicio 200",
+      "ok": true
+    },
+    {
+      "id": "DAS-01",
+      "modulo": "Dashboard",
+      "nombre": "Indicadores completos",
+      "esperado": "9 indicadores numéricos",
+      "obtenido": "9 indicadores",
+      "ok": true
+    },
+    {
+      "id": "DAS-02",
+      "modulo": "Dashboard",
+      "nombre": "Balance = ingresos − gastos",
+      "esperado": "La resta coincide con la lista de ventas",
+      "obtenido": "balance $-9216.50",
+      "ok": true
+    },
+    {
+      "id": "PRO-01",
+      "modulo": "Productos e inventario",
+      "nombre": "Crear producto",
+      "esperado": "Producto guardado con sus datos",
+      "obtenido": "creado y leído igual",
+      "ok": true
+    },
+    {
+      "id": "PRO-02",
+      "modulo": "Productos e inventario",
+      "nombre": "Código de barras repetido",
+      "esperado": "HTTP 409",
+      "obtenido": "HTTP 409 «Ya existe un registro con ese valor único (código, folio o número)»",
+      "ok": true
+    },
+    {
+      "id": "PRO-03",
+      "modulo": "Productos e inventario",
+      "nombre": "Crear sin datos obligatorios",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Nombre, código y fecha de caducidad son obligatorios»",
+      "ok": true
+    },
+    {
+      "id": "PRO-04",
+      "modulo": "Productos e inventario",
+      "nombre": "Editar precio",
+      "esperado": "Precio nuevo y cambio en el historial",
+      "obtenido": "precio 25, historial de 2",
+      "ok": true
+    },
+    {
+      "id": "PRO-05",
+      "modulo": "Productos e inventario",
+      "nombre": "Buscar por nombre",
+      "esperado": "Encuentra el producto",
+      "obtenido": "1 resultado(s)",
+      "ok": true
+    },
+    {
+      "id": "PRO-06",
+      "modulo": "Productos e inventario",
+      "nombre": "Filtrar por categoría",
+      "esperado": "Solo productos de la categoría",
+      "obtenido": "2 lácteos",
+      "ok": true
+    },
+    {
+      "id": "PRO-07",
+      "modulo": "Productos e inventario",
+      "nombre": "El empleado actualiza el stock",
+      "esperado": "Stock guardado",
+      "obtenido": "stock 2",
+      "ok": true
+    },
+    {
+      "id": "PRO-08",
+      "modulo": "Productos e inventario",
+      "nombre": "Stock negativo",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Stock inválido»",
+      "ok": true
+    },
+    {
+      "id": "PRO-09",
+      "modulo": "Productos e inventario",
+      "nombre": "Alerta de stock bajo (2 de 3)",
+      "esperado": "Aparece en stock bajo",
+      "obtenido": "aparece en la lista",
+      "ok": true
+    },
+    {
+      "id": "PRO-10",
+      "modulo": "Productos e inventario",
+      "nombre": "Alerta por caducar en 5 días",
+      "esperado": "Marcado como alerta, no vencido",
+      "obtenido": "5 días restantes",
+      "ok": true
+    },
+    {
+      "id": "PRO-11",
+      "modulo": "Productos e inventario",
+      "nombre": "Producto vencido se oculta en la tienda",
+      "esperado": "El cliente no lo ve",
+      "obtenido": "vencido y oculto",
+      "ok": true
+    },
+    {
+      "id": "PRO-12",
+      "modulo": "Productos e inventario",
+      "nombre": "Un producto inexistente",
+      "esperado": "HTTP 404",
+      "obtenido": "HTTP 404 «Producto no encontrado»",
+      "ok": true
+    },
+    {
+      "id": "CAT-01",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Alta de proveedor",
+      "esperado": "Aparece en el listado",
+      "obtenido": "id 6",
+      "ok": true
+    },
+    {
+      "id": "CAT-02",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Alta de proveedor sin datos",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Empresa, contacto y email son obligatorios»",
+      "ok": true
+    },
+    {
+      "id": "CAT-03",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Baja de proveedor",
+      "esperado": "Desaparece del listado",
+      "obtenido": "eliminado",
+      "ok": true
+    },
+    {
+      "id": "CAT-04",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Alta de cliente",
+      "esperado": "Aparece en el listado",
+      "obtenido": "id 4",
+      "ok": true
+    },
+    {
+      "id": "CAT-05",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Alta de cliente sin datos",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Nombre, apellido y email son obligatorios»",
+      "ok": true
+    },
+    {
+      "id": "CAT-06",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Baja de cliente",
+      "esperado": "Desaparece del listado",
+      "obtenido": "eliminado",
+      "ok": true
+    },
+    {
+      "id": "CAT-07",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Alta de empleado",
+      "esperado": "Aparece en el listado",
+      "obtenido": "id 6",
+      "ok": true
+    },
+    {
+      "id": "CAT-08",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Alta de empleado sin datos",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Nombre, apellido y email son obligatorios»",
+      "ok": true
+    },
+    {
+      "id": "CAT-09",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Editar salario del empleado",
+      "esperado": "Salario actualizado",
+      "obtenido": "salario 9500",
+      "ok": true
+    },
+    {
+      "id": "CAT-10",
+      "modulo": "Proveedores, clientes y personal",
+      "nombre": "Baja de empleado",
+      "esperado": "Desaparece del listado",
+      "obtenido": "eliminado",
+      "ok": true
+    },
+    {
+      "id": "VEN-01",
+      "modulo": "Ventas",
+      "nombre": "Registrar un ingreso",
+      "esperado": "Folio VTA-…",
+      "obtenido": "VTA-2026-00004",
+      "ok": true
+    },
+    {
+      "id": "VEN-02",
+      "modulo": "Ventas",
+      "nombre": "Registrar un gasto",
+      "esperado": "Folio GTO-…",
+      "obtenido": "GTO-2026-00005",
+      "ok": true
+    },
+    {
+      "id": "VEN-03",
+      "modulo": "Ventas",
+      "nombre": "Filtrar por tipo",
+      "esperado": "Solo gastos",
+      "obtenido": "2 gastos",
+      "ok": true
+    },
+    {
+      "id": "VEN-04",
+      "modulo": "Ventas",
+      "nombre": "Filtrar por fecha",
+      "esperado": "Solo movimientos de junio de 2025",
+      "obtenido": "2 movimientos",
+      "ok": true
+    },
+    {
+      "id": "PED-01",
+      "modulo": "Tienda y pedidos",
+      "nombre": "La tienda muestra solo productos disponibles",
+      "esperado": "Vigentes y con stock",
+      "obtenido": "6 productos",
+      "ok": true
+    },
+    {
+      "id": "PED-02",
+      "modulo": "Tienda y pedidos",
+      "nombre": "Pedido estándar de 4 piezas",
+      "esperado": "Total 4 × 18.50 + 45 = 119.00",
+      "obtenido": "PED-2026-00006, total $119",
+      "ok": true
+    },
+    {
+      "id": "PED-03",
+      "modulo": "Tienda y pedidos",
+      "nombre": "El pedido descuenta el stock",
+      "esperado": "60 − 4 = 56",
+      "obtenido": "stock 56",
+      "ok": true
+    },
+    {
+      "id": "PED-04",
+      "modulo": "Tienda y pedidos",
+      "nombre": "El pedido suma puntos de lealtad",
+      "esperado": "+11 puntos (1 por cada $10)",
+      "obtenido": "+11 puntos",
+      "ok": true
+    },
+    {
+      "id": "PED-05",
+      "modulo": "Tienda y pedidos",
+      "nombre": "El pedido aparece en Mis pedidos",
+      "esperado": "Primero en el historial",
+      "obtenido": "PED-2026-00006",
+      "ok": true
+    },
+    {
+      "id": "PED-06",
+      "modulo": "Tienda y pedidos",
+      "nombre": "El pedido registra la venta",
+      "esperado": "Ingreso «En línea» con el mismo total",
+      "obtenido": "folio VTA-2026-00006",
+      "ok": true
+    },
+    {
+      "id": "PED-07",
+      "modulo": "Tienda y pedidos",
+      "nombre": "Envío express",
+      "esperado": "Costo de envío 35",
+      "obtenido": "envío $35",
+      "ok": true
+    },
+    {
+      "id": "PED-08",
+      "modulo": "Tienda y pedidos",
+      "nombre": "Envío gratis desde $500",
+      "esperado": "Costo de envío 0",
+      "obtenido": "total $518, envío $0",
+      "ok": true
+    },
+    {
+      "id": "PED-09",
+      "modulo": "Tienda y pedidos",
+      "nombre": "Recolección en tienda",
+      "esperado": "Sin costo y sin entrega a domicilio",
+      "obtenido": "sin envío ni entrega",
+      "ok": true
+    },
+    {
+      "id": "PED-10",
+      "modulo": "Tienda y pedidos",
+      "nombre": "Pedir más piezas de las que hay",
+      "esperado": "HTTP 409 y stock intacto",
+      "obtenido": "HTTP 409 «Solo quedan 26 unidades de Producto de prueba»",
+      "ok": true
+    },
+    {
+      "id": "PED-11",
+      "modulo": "Tienda y pedidos",
+      "nombre": "Mismo producto repetido que en total excede el stock",
+      "esperado": "HTTP 409 y stock intacto",
+      "obtenido": "HTTP 409 «Solo quedan 26 unidades de Producto de prueba», stock 26 → 26",
+      "ok": true
+    },
+    {
+      "id": "PED-12",
+      "modulo": "Tienda y pedidos",
+      "nombre": "Carrito vacío",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «El carrito está vacío»",
+      "ok": true
+    },
+    {
+      "id": "ENT-01",
+      "modulo": "Entregas",
+      "nombre": "El pedido genera una entrega",
+      "esperado": "Estatus «En camino»",
+      "obtenido": "ENT-2026-00006: En camino",
+      "ok": true
+    },
+    {
+      "id": "ENT-02",
+      "modulo": "Entregas",
+      "nombre": "El empleado la marca como entregada",
+      "esperado": "«Entregado» con fecha real",
+      "obtenido": "Entregado",
+      "ok": true
+    },
+    {
+      "id": "ENT-03",
+      "modulo": "Entregas",
+      "nombre": "Estatus no permitido",
+      "esperado": "HTTP 400",
+      "obtenido": "HTTP 400 «Estatus inválido»",
+      "ok": true
+    },
+    {
+      "id": "WEB-01",
+      "modulo": "Configuración web",
+      "nombre": "Consultar la configuración",
+      "esperado": "Nombre y costos de envío",
+      "obtenido": "Mercado Central",
+      "ok": true
+    },
+    {
+      "id": "CTA-01",
+      "modulo": "Cuentas (superadmin)",
+      "nombre": "Crear cuenta sin contraseña",
+      "esperado": "Se genera una y permite entrar",
+      "obtenido": "contraseña generada, inicio correcto",
+      "ok": true
+    },
+    {
+      "id": "CTA-02",
+      "modulo": "Cuentas (superadmin)",
+      "nombre": "Cambiar el rango a admin",
+      "esperado": "El permiso aplica al instante",
+      "obtenido": "antes 403, después 200",
+      "ok": true
+    },
+    {
+      "id": "CTA-03",
+      "modulo": "Cuentas (superadmin)",
+      "nombre": "El admin no entra a Cuentas",
+      "esperado": "HTTP 403",
+      "obtenido": "HTTP 403 «No tienes permiso para esta acción»",
+      "ok": true
+    },
+    {
+      "id": "CTA-04",
+      "modulo": "Cuentas (superadmin)",
+      "nombre": "Restablecer contraseña",
+      "esperado": "La anterior deja de servir",
+      "obtenido": "anterior 401, nueva 200",
+      "ok": true
+    },
+    {
+      "id": "CTA-05",
+      "modulo": "Cuentas (superadmin)",
+      "nombre": "Suspender la cuenta",
+      "esperado": "La sesión abierta se corta",
+      "obtenido": "HTTP 401 «Tu cuenta no está activa»",
+      "ok": true
+    },
+    {
+      "id": "CTA-06",
+      "modulo": "Cuentas (superadmin)",
+      "nombre": "Eliminar la cuenta",
+      "esperado": "Ya no aparece",
+      "obtenido": "eliminada",
+      "ok": true
+    },
+    {
+      "id": "INT-01",
+      "modulo": "Interfaz",
+      "nombre": "Carga de /",
+      "esperado": "HTTP 200, text/html",
+      "obtenido": "HTTP 200",
+      "ok": true
+    },
+    {
+      "id": "INT-02",
+      "modulo": "Interfaz",
+      "nombre": "Carga de /app.js",
+      "esperado": "HTTP 200, javascript",
+      "obtenido": "HTTP 200",
+      "ok": true
+    },
+    {
+      "id": "INT-03",
+      "modulo": "Interfaz",
+      "nombre": "Carga de /styles.css",
+      "esperado": "HTTP 200, text/css",
+      "obtenido": "HTTP 200",
+      "ok": true
+    },
+    {
+      "id": "PRO-13",
+      "modulo": "Productos e inventario",
+      "nombre": "Eliminar producto",
+      "esperado": "HTTP 404 al consultarlo",
+      "obtenido": "HTTP 404 «Producto no encontrado»",
+      "ok": true
+    }
+  ]
+}

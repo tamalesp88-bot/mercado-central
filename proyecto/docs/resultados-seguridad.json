@@ -1,0 +1,374 @@
+{
+  "fecha": "2026-12-12T02:05:46.943Z",
+  "objetivo": "http://localhost:3100",
+  "pass": 61,
+  "fail": 0,
+  "results": [
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"' OR '1'='1\"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"' OR 1=1 -- \"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"admin'--\"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"\\\" OR \\\"\\\"=\\\"\"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"1; DROP TABLE productos; --\"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"' UNION SELECT usuario, password, 1,1,1 FROM usuarios_sistema -- \"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"%' AND SLEEP(3) AND '%'='\"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con \"\\\\' OR 1=1 #\"",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"' OR '1'='1\"",
+      "ok": true,
+      "detail": "0 resultados, 5 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"' OR 1=1 -- \"",
+      "ok": true,
+      "detail": "0 resultados, 3 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"admin'--\"",
+      "ok": true,
+      "detail": "0 resultados, 3 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"\\\" OR \\\"\\\"=\\\"\"",
+      "ok": true,
+      "detail": "0 resultados, 4 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"1; DROP TABLE productos; --\"",
+      "ok": true,
+      "detail": "0 resultados, 3 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"' UNION SELECT usuario, password, 1,1,1 FROM usuarios_sistema -- \"",
+      "ok": true,
+      "detail": "0 resultados, 3 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"%' AND SLEEP(3) AND '%'='\"",
+      "ok": true,
+      "detail": "0 resultados, 2 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Búsqueda q=\"\\\\' OR 1=1 #\"",
+      "ok": true,
+      "detail": "0 resultados, 4 ms"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Filtro de reporte de ventas tipo=\"1 OR 1=1\"",
+      "ok": true,
+      "detail": "0 filas"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "ID en la URL \"1 OR 1=1\"",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Filtro de reporte de ventas tipo=\"1; DROP TABLE ventas\"",
+      "ok": true,
+      "detail": "0 filas"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "ID en la URL \"1; DROP TABLE ventas\"",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Filtro de reporte de ventas tipo=\"' OR ''='\"",
+      "ok": true,
+      "detail": "0 filas"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "ID en la URL \"' OR ''='\"",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Objeto/arreglo en filtro categoria[a]=1",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Objeto/arreglo en filtro categoria[]=x&categoria[]=y",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Objeto/arreglo en filtro tipo[tipo]=Ingreso",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Objeto/arreglo en filtro desde[a]=1",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con objetos {\"usuario\":{\"usuario\":1},\"password\":\"x\"}",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Login con objetos {\"usuario\":[\"a\"],\"password\":{\"a\":1}}",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Inyección SQL",
+      "name": "Las tablas siguen intactas tras los ataques",
+      "ok": true,
+      "detail": "6 productos"
+    },
+    {
+      "cat": "XSS",
+      "name": "El servidor guarda el texto tal cual (no lo ejecuta)",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "cat": "XSS",
+      "name": "El frontend escapa HTML con esc() antes de mostrar datos",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "XSS",
+      "name": "Registro rechaza un usuario con etiquetas HTML",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Cliente intenta GET /api/cuentas",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Cliente intenta GET /api/ventas",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Cliente intenta GET /api/usuarios",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Cliente intenta GET /api/dashboard",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Cliente intenta DELETE /api/productos/1",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Cliente intenta PUT /api/config-web",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Sin sesión /api/productos",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Sin sesión /api/cuentas",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Sin sesión /api/mi-cuenta",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Registro con rol=superadmin queda como cliente",
+      "ok": true,
+      "detail": "cliente"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "Superadmin no puede degradarse/editarse a sí mismo",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "cat": "Control de acceso",
+      "name": "El cliente no ve precio de compra ni proveedor",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Limpieza",
+      "name": "Borrar cuenta de prueba",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "cat": "Sesión",
+      "name": "Acceso con token inventado",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Sesión",
+      "name": "Acceso con token con firma de otro",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Sesión",
+      "name": "Acceso con token sin firma",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Sesión",
+      "name": "Acceso con alg none estilo JWT",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "cat": "Lógica de negocio",
+      "name": "Pedido con cantidad negativa rechazado",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Lógica de negocio",
+      "name": "Pedido con cantidad enorme rechazado (no hay stock)",
+      "ok": true,
+      "detail": "HTTP 409"
+    },
+    {
+      "cat": "Archivos",
+      "name": "No expone /.env",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Archivos",
+      "name": "No expone /server.js",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Archivos",
+      "name": "No expone /../.env",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Archivos",
+      "name": "No expone /%2e%2e/.env",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Archivos",
+      "name": "No expone /src/db.js",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Archivos",
+      "name": "No expone /package.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Archivos",
+      "name": "No expone /db/seed.sql",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "cat": "Entradas",
+      "name": "JSON roto no tumba el servidor",
+      "ok": true,
+      "detail": "HTTP 400"
+    },
+    {
+      "cat": "Entradas",
+      "name": "Petición gigante (2 MB) rechazada",
+      "ok": true,
+      "detail": "HTTP 413"
+    },
+    {
+      "cat": "Fuerza bruta",
+      "name": "Bloquea tras muchos intentos de login",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
